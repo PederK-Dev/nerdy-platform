@@ -1,0 +1,74 @@
+# Dev environment: small and cheap. Free AKS tier, no zones, locally redundant storage.
+
+terraform {
+  required_version = ">= 1.11"
+
+  required_providers {
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 5.0"
+    }
+    time = {
+      source  = "hashicorp/time"
+      version = ">= 0.12"
+    }
+  }
+
+  # Remote state in Azure Storage, Entra ID login only (no storage keys).
+  # Each environment has its own state file.
+  backend "azurerm" {
+    resource_group_name  = "rg-nerdy-tfstate"
+    storage_account_name = "stnerdypedertfstate"
+    container_name       = "tfstate"
+    key                  = "dev.tfstate"
+    use_azuread_auth     = true
+  }
+}
+
+# Subscription comes from ARM_SUBSCRIPTION_ID. Locally Terraform signs in with the
+# Azure CLI; in GitHub Actions with OIDC (ARM_USE_OIDC=true). No secrets in code.
+provider "azurerm" {
+  storage_use_azuread = true
+
+  features {
+    key_vault {
+      purge_soft_delete_on_destroy    = true
+      recover_soft_deleted_key_vaults = true
+    }
+
+    resource_group {
+      # Application Insights creates alert rules Terraform does not manage.
+      prevent_deletion_if_contains_resources = false
+    }
+
+    storage {
+      data_plane_available = false
+    }
+  }
+}
+
+module "platform" {
+  source = "../../modules/platform"
+
+  environment   = "dev"
+  owner         = "peder"
+  location      = "swedencentral"
+  data_location = "norwayeast"
+
+  address_space     = ["10.10.0.0/16"]
+  aks_subnet_prefix = "10.10.0.0/22"
+
+  aks_sku_tier   = "Free"
+  node_vm_size   = "Standard_D2s_v4"
+  node_min_count = 1
+  node_max_count = 2
+  zones          = []
+
+  acr_name                 = "acrnerdypederdev01"
+  key_vault_name           = "kv-nerdy-peder-dev"
+  storage_account_name     = "stnerdypederdev01"
+  storage_replication_type = "LRS"
+
+  deployer_principal_id = "e6919784-4098-4936-8c3a-206977a37090"
+  admin_principal_ids   = ["f72c1309-47f4-46ee-b193-f315b9da834f"]
+}

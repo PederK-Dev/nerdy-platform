@@ -1,0 +1,7 @@
+node_modules/
+*.log
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+.env

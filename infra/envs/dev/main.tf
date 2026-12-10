@@ -47,6 +47,11 @@ provider "azurerm" {
   }
 }
 
+# Entra ID group object IDs, written by infra/access (identifiers, not secrets).
+locals {
+  groups = jsondecode(file("${path.module}/../../access/groups.json"))
+}
+
 module "platform" {
   source = "../../modules/platform"
 
@@ -70,5 +75,11 @@ module "platform" {
   storage_replication_type = "LRS"
 
   deployer_principal_id = "e6919784-4098-4936-8c3a-206977a37090"
-  admin_principal_ids   = ["f72c1309-47f4-46ee-b193-f315b9da834f"]
+
+  # Access by Entra ID group (infra/access). Developers may change the booking
+  # namespace in dev; Technical support reads; platform admins have standing admin.
+  admin_principal_ids  = [local.groups["platform-admins"]]
+  cluster_admin_ids    = [local.groups["platform-admins"]]
+  namespace_writer_ids = [local.groups["developers"]]
+  cluster_reader_ids   = [local.groups["technical-support"]]
 }

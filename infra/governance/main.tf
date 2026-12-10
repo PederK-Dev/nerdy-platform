@@ -58,3 +58,9 @@ locals {
     managed_by  = "terraform"
   }
 }
+
+# azurerm 5.x registers no resource providers by itself. Policy compliance results and
+# remediation tasks need Microsoft.PolicyInsights, which this subscription did not have.
+resource "azurerm_resource_provider_registration" "policy_insights" {
+  name = "Microsoft.PolicyInsights"
+}

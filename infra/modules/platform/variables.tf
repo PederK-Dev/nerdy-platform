@@ -108,7 +108,25 @@ variable "deployer_principal_id" {
 }
 
 variable "admin_principal_ids" {
-  description = "Object IDs of platform admins (users or groups)."
+  description = "Platform admins who run Terraform (users or groups): Key Vault Secrets Officer."
+  type        = list(string)
+  default     = []
+}
+
+variable "cluster_admin_ids" {
+  description = "Standing AKS RBAC Cluster Admin besides the pipeline. Empty in prod (JIT only)."
+  type        = list(string)
+  default     = []
+}
+
+variable "namespace_writer_ids" {
+  description = "AKS RBAC Writer in the booking namespace (Developers, dev only)."
+  type        = list(string)
+  default     = []
+}
+
+variable "cluster_reader_ids" {
+  description = "AKS RBAC Reader on the cluster (Technical support)."
   type        = list(string)
   default     = []
 }

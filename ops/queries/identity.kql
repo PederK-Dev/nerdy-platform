@@ -1,0 +1,36 @@
+// Identity and access monitoring (KQL).
+// Workspace log-nerdy-security holds the subscription Activity Log (AzureActivity).
+// The environment workspaces (log-nerdy-dev / log-nerdy-prod) hold the AKS audit log.
+
+// 1. Who gave or removed which role, from where (log-nerdy-security)
+AzureActivity
+| where TimeGenerated > ago(7d)
+| where OperationNameValue in~ ("MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/DELETE")
+| where ActivityStatusValue =~ "Success"
+| extend Action = iff(OperationNameValue endswith "WRITE", "granted", "removed")
+| project TimeGenerated, Action, Caller, CallerIpAddress, RoleAssignment = _ResourceId
+| order by TimeGenerated desc
+
+// 2. Requests blocked by a policy (log-nerdy-security)
+AzureActivity
+| where TimeGenerated > ago(7d)
+| where OperationNameValue =~ "MICROSOFT.AUTHORIZATION/POLICIES/DENY/ACTION"
+| project TimeGenerated, Caller, CallerIpAddress, Resource = _ResourceId
+| order by TimeGenerated desc
+
+// 3. Many failed control-plane calls from one identity: probing or a broken script (log-nerdy-security)
+AzureActivity
+| where TimeGenerated > ago(24h)
+| where ActivityStatusValue =~ "Failure"
+| summarize Failures = count(), Operations = make_set(OperationNameValue, 5) by Caller, bin(TimeGenerated, 1h)
+| where Failures >= 5
+| order by Failures desc
+
+// 4. Kubernetes write requests that RBAC refused (log-nerdy-dev / log-nerdy-prod)
+//    kube-audit-admin records changes, not reads, so this shows attempted changes.
+AKSAuditAdmin
+| where TimeGenerated > ago(24h)
+| extend Code = toint(ResponseStatus.code)
+| where Code == 403
+| project TimeGenerated, User = tostring(User.username), Verb, Namespace = tostring(ObjectRef.namespace), Resource = tostring(ObjectRef.resource), SourceIps
+| order by TimeGenerated desc

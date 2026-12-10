@@ -94,6 +94,23 @@ resource "azurerm_role_assignment" "cluster_admin" {
   principal_id         = each.value
 }
 
+# Write access only inside the application namespace (for example Developers in dev).
+# Kubernetes authorisation is Azure RBAC, so the namespace is part of the role scope.
+resource "azurerm_role_assignment" "namespace_writer" {
+  for_each             = toset(var.namespace_writer_principal_ids)
+  scope                = "${azurerm_kubernetes_cluster.this.id}/namespaces/${var.app_namespace}"
+  role_definition_name = "Azure Kubernetes Service RBAC Writer"
+  principal_id         = each.value
+}
+
+# Read-only access to the whole cluster, no secrets (for example Technical support).
+resource "azurerm_role_assignment" "cluster_reader" {
+  for_each             = toset(var.cluster_reader_principal_ids)
+  scope                = azurerm_kubernetes_cluster.this.id
+  role_definition_name = "Azure Kubernetes Service RBAC Reader"
+  principal_id         = each.value
+}
+
 # Container insights with managed-identity authentication needs its own data
 # collection rule. The 5-minute interval is the Milestone 3 telemetry saving.
 resource "azurerm_monitor_data_collection_rule" "container_insights" {

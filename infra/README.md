@@ -17,6 +17,7 @@ infra/
     storage/     Blob storage in Norway with the Milestone 2 lifecycle rules
     aks/         AKS, AcrPull, cluster admins, Container insights, audit logs
   governance/  Azure Policy guardrails, compliance, Activity Log -> state: governance.tfstate
+  access/      Entra ID groups and test users, subscription roles -> state: access.tfstate
 ```
 
 ## Governance (`infra/governance`)
@@ -35,7 +36,21 @@ can never switch off the rules that govern it. The `infra` workflow ignores this
   (`waiver-kv-purge-protection-lab`, expires 2027-01-10), never a disabled rule.
 - **Compliance report:** the `compliance` workflow runs every Monday and by hand.
 - **Audit log:** the subscription Activity Log goes to `log-nerdy-security` (Norway East,
-  90 days), which outlives the dev and prod environments.
+  90 days), which outlives the dev and prod environments. A `CanNotDelete` lock keeps the
+  pipeline (Contributor) from deleting it, and every role assignment or deleted policy
+  assignment sends an email (`ag-nerdy-oncall`).
+
+## Access (`infra/access`)
+
+Applied by an identity admin, not the pipeline (the pipeline has no Graph permissions).
+Creates the department groups, disabled test users, and the subscription-level roles,
+then writes the group IDs to `groups.json`, which the environments read:
+
+```bash
+cd infra/access
+terraform init && terraform apply
+terraform output -json group_ids > groups.json
+```
 
 ```bash
 export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
@@ -44,6 +59,8 @@ terraform init
 terraform plan -out governance.tfplan
 terraform apply governance.tfplan
 ```
+
+Needs `TF_VAR_alert_email` (where alerts go). To remove governance, delete the lock first.
 
 ## Design rules
 

@@ -8,6 +8,7 @@ Infrastructure, pipeline and application for the Nerdy Logistics booking platfor
 | `infra/` | Terraform: modules and the dev and prod environments (see `infra/README.md`) |
 | `app/` | booking-api and pricing-api (one Node.js image), Kubernetes manifests, release script |
 | `.github/workflows/` | `infra` (Terraform), `app` (build and release), `drift` (drift check), `compliance` (policy report) |
+| `ops/` | Operations: access review script, KQL queries, runbooks |
 
 ## Pipelines
 
@@ -17,6 +18,7 @@ Infrastructure, pipeline and application for the Nerdy Logistics booking platfor
 | `app` | Push to `app/**`, or by hand | Build, scan (Trivy), push, release to dev, then promote the same image to prod after approval |
 | `drift` | By hand | `terraform plan -detailed-exitcode`: reports any difference between Azure and the code |
 | `compliance` | Mondays, or by hand | Azure Policy compliance report for the Nerdy Logistics assignments, with exemptions and their expiry |
+| `jit-access` | By hand, needs approval | Just-in-time AKS role for 15–60 minutes, removed automatically |
 
 All workflows sign in to Azure with OIDC. There are no client secrets, registry passwords
 or storage keys. The `prod` environment needs an approval and accepts only the `main` branch.
@@ -43,3 +45,20 @@ booking-api is released **blue-green**: two copies (slots) of the deployment exi
 | Error budget under 20 % | No releases except reliability fixes (Milestone 3 budget policy) | – |
 
 pricing-api is internal and uses a rolling update with readiness probes.
+
+## Access model
+
+One Entra ID group per department (`sg-nerdy-<department>`), plus `sg-nerdy-platform-admins`.
+Office (Kongsvinger or Bodø) is a user attribute. Roles are given to groups, never to people.
+
+| Group | Subscription | dev cluster | prod cluster |
+| --- | --- | --- | --- |
+| Management | Reader (oversight, audit logs) | – | – |
+| Finance | Cost Management Reader | – | – |
+| Technical support | Reader, AKS Cluster User | AKS RBAC Reader | AKS RBAC Reader, approves prod releases |
+| Developers | AKS Cluster User | AKS RBAC Writer in `booking` only | none: changes reach prod only through the pipeline |
+| Platform admins | Reader, AKS Cluster User | AKS RBAC Cluster Admin | **just in time** (`jit-access`) |
+| Design, HR, Consultants, Sales | – | – | – |
+
+Pipeline identity: Contributor (cannot change policy or roles) plus RBAC Administrator limited
+to eight AKS and Key Vault roles. Quarterly review: `ops/scripts/access-review.sh`.

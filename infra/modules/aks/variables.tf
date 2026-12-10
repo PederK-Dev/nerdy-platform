@@ -76,6 +76,24 @@ variable "cluster_admin_principal_ids" {
   type        = list(string)
 }
 
+variable "namespace_writer_principal_ids" {
+  description = "Object IDs given AKS RBAC Writer in the application namespace only."
+  type        = list(string)
+  default     = []
+}
+
+variable "cluster_reader_principal_ids" {
+  description = "Object IDs given AKS RBAC Reader on the whole cluster."
+  type        = list(string)
+  default     = []
+}
+
+variable "app_namespace" {
+  description = "Kubernetes namespace of the booking application."
+  type        = string
+  default     = "booking"
+}
+
 variable "tags" {
   description = "Tags applied to every resource."
   type        = map(string)

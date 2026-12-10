@@ -16,8 +16,13 @@ locals {
     managed_by  = "terraform"
   }
 
-  # The pipeline identity plus the platform admins.
+  # The pipeline identity plus the platform admins: they run Terraform, so they need
+  # the Key Vault secret it writes.
   operators = concat([var.deployer_principal_id], var.admin_principal_ids)
+
+  # The pipeline creates namespaces, so it always needs cluster admin. People only
+  # where the environment allows standing admin access (dev); prod uses JIT.
+  cluster_admins = concat([var.deployer_principal_id], var.cluster_admin_ids)
 }
 
 resource "azurerm_resource_group" "this" {
@@ -74,21 +79,23 @@ module "storage" {
 }
 
 module "aks" {
-  source                      = "../aks"
-  name                        = local.name
-  location                    = var.location
-  resource_group_name         = azurerm_resource_group.this.name
-  tenant_id                   = data.azurerm_client_config.current.tenant_id
-  sku_tier                    = var.aks_sku_tier
-  kubernetes_version          = var.kubernetes_version
-  node_vm_size                = var.node_vm_size
-  node_min_count              = var.node_min_count
-  node_max_count              = var.node_max_count
-  zones                       = var.zones
-  subnet_id                   = module.network.aks_subnet_id
-  acr_id                      = module.registry.id
-  log_analytics_workspace_id  = module.monitoring.workspace_id
-  admin_group_object_ids      = var.admin_group_object_ids
-  cluster_admin_principal_ids = local.operators
-  tags                        = local.tags
+  source                         = "../aks"
+  name                           = local.name
+  location                       = var.location
+  resource_group_name            = azurerm_resource_group.this.name
+  tenant_id                      = data.azurerm_client_config.current.tenant_id
+  sku_tier                       = var.aks_sku_tier
+  kubernetes_version             = var.kubernetes_version
+  node_vm_size                   = var.node_vm_size
+  node_min_count                 = var.node_min_count
+  node_max_count                 = var.node_max_count
+  zones                          = var.zones
+  subnet_id                      = module.network.aks_subnet_id
+  acr_id                         = module.registry.id
+  log_analytics_workspace_id     = module.monitoring.workspace_id
+  admin_group_object_ids         = var.admin_group_object_ids
+  cluster_admin_principal_ids    = local.cluster_admins
+  namespace_writer_principal_ids = var.namespace_writer_ids
+  cluster_reader_principal_ids   = var.cluster_reader_ids
+  tags                           = local.tags
 }

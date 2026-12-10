@@ -15,3 +15,8 @@ output "tag_inheritance_assignment_id" {
 output "security_workspace" {
   value = azurerm_log_analytics_workspace.security.name
 }
+
+output "oncall_action_group_id" {
+  description = "Shared action group for alerts in the environments."
+  value       = azurerm_monitor_action_group.oncall.id
+}

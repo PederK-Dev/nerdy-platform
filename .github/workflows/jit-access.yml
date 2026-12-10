@@ -1,0 +1,107 @@
+# Just-in-time access to an AKS cluster (no Entra ID P2/PIM on this tenant).
+#
+#  1. Someone asks for a role with a reason (Run workflow).
+#  2. The job waits for approval: it runs in the "prod" environment, which has a
+#     required reviewer. In the real organisation the reviewer is another person
+#     (turn on "Prevent self-review"); here Peder is the only user.
+#  3. The role is granted with an expiry note, held for the chosen time, then removed.
+#     Removal runs even if the job is cancelled or fails.
+#
+# The pipeline identity can only grant the AKS and Key Vault roles its RBAC
+# Administrator condition allows, so JIT can never hand out Owner or Contributor.
+# Every grant and removal is in the Activity Log and triggers the role-assignment alert.
+name: jit-access
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Cluster
+        type: choice
+        options: [dev, prod]
+        default: prod
+      role:
+        description: Role
+        type: choice
+        options:
+          - Azure Kubernetes Service RBAC Reader
+          - Azure Kubernetes Service RBAC Writer
+          - Azure Kubernetes Service RBAC Cluster Admin
+      principal_id:
+        description: "Your Entra object ID (az ad signed-in-user show --query id -o tsv)"
+        required: true
+      minutes:
+        description: Duration
+        type: choice
+        options: ["15", "30", "60"]
+        default: "30"
+      reason:
+        description: Reason (incident or ticket number)
+        required: true
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  jit:
+    name: JIT ${{ inputs.role }} in ${{ inputs.environment }} for ${{ inputs.minutes }} min
+    runs-on: ubuntu-latest
+    environment: prod # approval required
+    timeout-minutes: 90
+    env:
+      ENVIRONMENT: ${{ inputs.environment }}
+      ROLE: ${{ inputs.role }}
+      PRINCIPAL_ID: ${{ inputs.principal_id }}
+      MINUTES: ${{ inputs.minutes }}
+      REASON: ${{ inputs.reason }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Grant
+        id: grant
+        run: |
+          set -euo pipefail
+          [[ "$PRINCIPAL_ID" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "::error::principal_id must be an object ID"; exit 1; }
+          SCOPE=$(az aks show -g "rg-nerdy-$ENVIRONMENT" -n "aks-nerdy-$ENVIRONMENT" --query id -o tsv)
+          START=$(date -u +%H:%M:%S)
+          END=$(date -u -d "+$MINUTES minutes" +%H:%M:%S)
+          ID=$(az role assignment create \
+            --assignee-object-id "$PRINCIPAL_ID" --assignee-principal-type User \
+            --role "$ROLE" --scope "$SCOPE" \
+            --description "JIT until $END UTC. Reason: $REASON. Requested by ${{ github.actor }}. $RUN_URL" \
+            --query id -o tsv)
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Just-in-time access"
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Requested by | ${{ github.actor }} |"
+            echo "| Role | $ROLE |"
+            echo "| Cluster | aks-nerdy-$ENVIRONMENT |"
+            echo "| Reason | $REASON |"
+            echo "| Granted | $START UTC |"
+            echo "| Expires | $END UTC ($MINUTES min) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Hold for ${{ inputs.minutes }} minutes
+        run: sleep $((MINUTES * 60))
+
+      # The first login has expired by now (the GitHub token is short-lived), so sign in again.
+      - uses: azure/login@v3
+        if: always() && steps.grant.outputs.id != ''
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Revoke
+        if: always() && steps.grant.outputs.id != ''
+        run: |
+          az role assignment delete --ids "${{ steps.grant.outputs.id }}"
+          echo "**Revoked at $(date -u +%H:%M:%S) UTC.** The role assignment no longer exists." >> "$GITHUB_STEP_SUMMARY"

@@ -48,6 +48,11 @@ provider "azurerm" {
   }
 }
 
+# Entra ID group object IDs, written by infra/access (identifiers, not secrets).
+locals {
+  groups = jsondecode(file("${path.module}/../../access/groups.json"))
+}
+
 module "platform" {
   source = "../../modules/platform"
 
@@ -71,5 +76,12 @@ module "platform" {
   storage_replication_type = "GRS"
 
   deployer_principal_id = "e6919784-4098-4936-8c3a-206977a37090"
-  admin_principal_ids   = ["f72c1309-47f4-46ee-b193-f315b9da834f"]
+
+  # Access by Entra ID group (infra/access). No standing Kubernetes admin in prod:
+  # platform admins get it just in time (jit-access workflow, approval required).
+  # Developers have no prod access; their changes reach prod only through the pipeline.
+  admin_principal_ids  = [local.groups["platform-admins"]]
+  cluster_admin_ids    = []
+  namespace_writer_ids = []
+  cluster_reader_ids   = [local.groups["technical-support"]]
 }

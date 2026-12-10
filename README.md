@@ -8,7 +8,7 @@ Infrastructure, pipeline and application for the Nerdy Logistics booking platfor
 | `infra/` | Terraform: modules and the dev and prod environments (see `infra/README.md`) |
 | `app/` | booking-api and pricing-api (one Node.js image), Kubernetes manifests, release script |
 | `.github/workflows/` | `infra` (Terraform), `app` (build and release), `drift` (drift check), `compliance` (policy report) |
-| `ops/` | Operations: access review script, KQL queries, runbooks |
+| `ops/` | Operations: runbooks (DoS, compromised image), KQL queries (identity, SLO), access review and load scripts |
 
 ## Pipelines
 
@@ -62,3 +62,21 @@ Office (Kongsvinger or Bodø) is a user attribute. Roles are given to groups, ne
 
 Pipeline identity: Contributor (cannot change policy or roles) plus RBAC Administrator limited
 to eight AKS and Key Vault roles. Quarterly review: `ops/scripts/access-review.sh`.
+
+## Monitoring and incident response
+
+SLO alerts per environment (`infra/modules/monitoring/alerts.tf`), from Application Insights request data,
+all to the shared on-call action group `ag-nerdy-oncall`:
+
+| Alert | Condition | Severity |
+| --- | --- | --- |
+| Burn rate critical | Error budget burn >= 14x over 1 h **and** 5 min | Sev 1, act now |
+| Burn rate warning | Error budget burn >= 3x over 6 h **and** 30 min | Sev 2, today |
+| Latency | p95 >= 200 ms over 30 min | Sev 2, today |
+
+Logs are SIEM-ready: the apps write one JSON object per line (level, event, service, version), and requests,
+dependencies, AKS audit and the Activity Log all sit in Log Analytics with UTC timestamps. Runbooks:
+`ops/runbooks/`. Queries: `ops/queries/`.
+
+**Prod on/off:** the repository variable `PROD_ENABLED` (`true`/`false`) decides whether pushes deploy to prod,
+so prod can stay torn down between lab sessions without every push trying to rebuild it.

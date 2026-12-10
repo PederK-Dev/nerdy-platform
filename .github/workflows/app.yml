@@ -104,6 +104,7 @@ jobs:
   deploy-prod:
     name: Release to prod (blue-green)
     needs: [build, deploy-dev]
+    if: vars.PROD_ENABLED != 'false' # see infra.yml
     runs-on: ubuntu-latest
     environment: prod
     steps:

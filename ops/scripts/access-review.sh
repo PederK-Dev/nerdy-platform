@@ -31,7 +31,7 @@ jq -r '["PRINCIPAL","TYPE","ROLE","SCOPE"], (.[] | [(if (.principal // "") == ""
 
 echo
 echo "== Flags for the reviewer"
-jq -r --arg p "$PRIVILEGED" '.[] | select(.role | test($p)) | "PRIVILEGED   \(.role) -> \(if (.principal // "") == "" then "(deleted)" else .principal end) (\(.type))"' assignments.json
+jq -r --arg p "$PRIVILEGED" '.[] | select(.role | test("^(" + $p + ")$")) | "PRIVILEGED   \(.role) -> \(if (.principal // "") == "" then "(deleted)" else .principal end) (\(.type))"' assignments.json
 jq -r '.[] | select(.type == "User") | "DIRECT USER  \(.role) -> \(.principal) (should normally be via a group)"' assignments.json
 jq -r '.[] | select((.note // "") | startswith("JIT")) | "JIT LEFTOVER \(.role) -> \(.principal) (JIT roles should already be gone)"' assignments.json
 jq -r '.[] | select(.principal == null or .principal == "") | "ORPHANED     \(.role) at \(.scope) (principal deleted)"' assignments.json

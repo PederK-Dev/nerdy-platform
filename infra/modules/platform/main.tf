@@ -4,6 +4,12 @@
 
 data "azurerm_client_config" "current" {}
 
+# Shared on-call action group, created by the governance layer (infra/governance).
+data "azurerm_monitor_action_group" "oncall" {
+  name                = "ag-nerdy-oncall"
+  resource_group_name = "rg-nerdy-security"
+}
+
 locals {
   name = "nerdy-${var.environment}"
 
@@ -42,12 +48,13 @@ module "network" {
 }
 
 module "monitoring" {
-  source              = "../monitoring"
-  name                = local.name
-  location            = var.location
-  resource_group_name = azurerm_resource_group.this.name
-  retention_days      = var.log_retention_days
-  tags                = local.tags
+  source                 = "../monitoring"
+  name                   = local.name
+  location               = var.location
+  resource_group_name    = azurerm_resource_group.this.name
+  retention_days         = var.log_retention_days
+  oncall_action_group_id = data.azurerm_monitor_action_group.oncall.id
+  tags                   = local.tags
 }
 
 module "registry" {

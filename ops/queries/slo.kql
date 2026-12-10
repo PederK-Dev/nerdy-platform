@@ -1,0 +1,43 @@
+// SLO and incident queries for booking-api (workspace log-nerdy-dev / log-nerdy-prod).
+// SLOs (Milestone 1): availability 99.95 % (error budget 0.05 %), p95 latency < 200 ms.
+
+// 1. SLIs and burn rate per 5 minutes (the incident timeline)
+let budget = 0.0005;
+AppRequests
+| where TimeGenerated > ago(2h)
+| where AppRoleName endswith "booking-api" and Url has "/book"
+| summarize Total = sum(ItemCount), Failed = sumif(ItemCount, Success == false),
+            P95 = percentilew(DurationMs, ItemCount, 95) by bin(TimeGenerated, 5m)
+| extend Availability = round(100.0 * (Total - Failed) / Total, 2),
+         BurnRate = round(todouble(Failed) / Total / budget, 1)
+| order by TimeGenerated asc
+
+// 2. Which version and pod fails (triage: is it one release or everything?)
+AppRequests
+| where TimeGenerated > ago(1h)
+| where AppRoleName endswith "booking-api" and Url has "/book"
+| summarize Total = sum(ItemCount), Failed = sumif(ItemCount, Success == false)
+            by Version = AppVersion, Pod = AppRoleInstance
+| extend ErrorRate = round(100.0 * Failed / Total, 2)
+| order by Failed desc
+
+// 3. Structured application logs (SIEM-ready: one JSON object per line with level,
+//    event, service and version, so they can be filtered without text parsing)
+ContainerLogV2
+| where TimeGenerated > ago(1h)
+| where PodNamespace == "booking"
+| extend Level = tostring(LogMessage.level), Event = tostring(LogMessage.event),
+         Service = tostring(LogMessage.service), Version = tostring(LogMessage.version)
+| where Level == "error"
+| summarize Errors = count() by bin(TimeGenerated, 5m), Service, Version, Event, Reason = tostring(LogMessage.reason)
+| order by TimeGenerated asc
+
+// 4. Who changed the workload in Kubernetes (AKS audit log): pipeline or a person?
+AKSAuditAdmin
+| where TimeGenerated > ago(2h)
+| where ObjectRef.namespace == "booking" and ObjectRef.resource in ("deployments", "services")
+| where Verb in ("patch", "update", "create")
+| project TimeGenerated, User = tostring(User.username), Verb,
+          Resource = strcat(tostring(ObjectRef.resource), "/", tostring(ObjectRef.name)),
+          Code = toint(ResponseStatus.code)
+| order by TimeGenerated asc

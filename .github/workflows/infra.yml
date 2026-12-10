@@ -61,6 +61,9 @@ jobs:
   prod:
     name: Terraform prod
     needs: dev
+    # Cost control: while prod is torn down between lab sessions, the repository variable
+    # PROD_ENABLED is "false" and pushes only update dev. Set it to "true" to rebuild prod.
+    if: vars.PROD_ENABLED != 'false'
     runs-on: ubuntu-latest
     environment: prod
     defaults:

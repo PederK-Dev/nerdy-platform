@@ -5,3 +5,4 @@ node_modules/
 *.tfstate.*
 *.tfplan
 .env
+access-review-*.csv

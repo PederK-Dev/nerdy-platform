@@ -8,7 +8,8 @@ AzureActivity
 | where OperationNameValue in~ ("MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/DELETE")
 | where ActivityStatusValue =~ "Success"
 | extend Action = iff(OperationNameValue endswith "WRITE", "granted", "removed")
-| project TimeGenerated, Action, Caller, CallerIpAddress, RoleAssignment = _ResourceId
+| project TimeGenerated, Action, Caller, CallerIpAddress,
+          Target = tostring(split(tostring(split(_ResourceId, "/providers/microsoft.authorization")[0]), "/")[-1])
 | order by TimeGenerated desc
 
 // 2. Requests blocked by a policy (log-nerdy-security)

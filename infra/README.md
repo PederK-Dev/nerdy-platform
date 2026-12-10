@@ -16,6 +16,33 @@ infra/
     keyvault/    Key Vault in RBAC mode, App Insights connection string as a secret
     storage/     Blob storage in Norway with the Milestone 2 lifecycle rules
     aks/         AKS, AcrPull, cluster admins, Container insights, audit logs
+  governance/  Azure Policy guardrails, compliance, Activity Log -> state: governance.tfstate
+```
+
+## Governance (`infra/governance`)
+
+Applied by the platform owner from a workstation, **not** by the pipeline. The pipeline
+identity (Contributor) cannot write policy assignments or exemptions, so a workload change
+can never switch off the rules that govern it. The `infra` workflow ignores this folder.
+
+| Assignment | Kind | Effect | Rules |
+| --- | --- | --- | --- |
+| `nerdy-guardrails` | Preventive | Deny | Resources and resource groups only in Norway East, Norway West, Sweden Central (GDPR). Resource groups need `owner`, `environment`, `department` tags |
+| `nerdy-tag-inheritance` | Corrective | Modify | Resources missing `owner`, `environment`, `department`, `workload` get them from their resource group; remediation tasks fix existing resources |
+| `nerdy-security-audit` | Detective | Audit | AKS local accounts off, ACR admin user off, storage shared keys off, App Insights Entra-only ingestion, Key Vault purge protection |
+
+- **Exceptions** are policy exemptions with a reason, an owner and an expiry date
+  (`waiver-kv-purge-protection-lab`, expires 2027-01-10), never a disabled rule.
+- **Compliance report:** the `compliance` workflow runs every Monday and by hand.
+- **Audit log:** the subscription Activity Log goes to `log-nerdy-security` (Norway East,
+  90 days), which outlives the dev and prod environments.
+
+```bash
+export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+cd infra/governance
+terraform init
+terraform plan -out governance.tfplan
+terraform apply governance.tfplan
 ```
 
 ## Design rules

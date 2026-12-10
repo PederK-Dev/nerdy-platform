@@ -1,0 +1,38 @@
+# Compliance report: Azure Policy results for the Nerdy Logistics assignments.
+# Runs every Monday morning and by hand. Read-only: it changes nothing in Azure.
+# The report lands in the run summary and as a CSV artifact (kept 90 days).
+name: compliance
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  report:
+    name: Policy compliance report
+    runs-on: ubuntu-latest
+    environment: dev # the OIDC trust is per environment; this job only reads
+    steps:
+      - uses: actions/checkout@v5
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Read policy results
+        run: |
+          az policy state summarize -o json > summary.json
+          az policy state list --filter "complianceState eq 'NonCompliant'" -o json > noncompliant.json
+          az policy exemption list -o json > exemptions.json
+      - name: Write report
+        run: python3 .github/scripts/compliance_report.py summary.json noncompliant.json exemptions.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: compliance-report
+          path: compliance.csv
+          retention-days: 90

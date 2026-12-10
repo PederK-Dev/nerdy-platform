@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - "infra/**"
+      - "!infra/governance/**" # guardrails are applied by the platform owner, not the pipeline
       - ".github/workflows/infra.yml"
   workflow_dispatch:
 

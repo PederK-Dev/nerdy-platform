@@ -7,7 +7,7 @@ Infrastructure, pipeline and application for the Nerdy Logistics booking platfor
 | --- | --- |
 | `infra/` | Terraform: modules and the dev and prod environments (see `infra/README.md`) |
 | `app/` | booking-api and pricing-api (one Node.js image), Kubernetes manifests, release script |
-| `.github/workflows/` | `infra` (Terraform), `app` (build and release), `drift` (drift check) |
+| `.github/workflows/` | `infra` (Terraform), `app` (build and release), `drift` (drift check), `compliance` (policy report) |
 
 ## Pipelines
 
@@ -16,6 +16,7 @@ Infrastructure, pipeline and application for the Nerdy Logistics booking platfor
 | `infra` | Push to `infra/**`, or by hand | Terraform plan and apply for dev, then prod after approval |
 | `app` | Push to `app/**`, or by hand | Build, scan (Trivy), push, release to dev, then promote the same image to prod after approval |
 | `drift` | By hand | `terraform plan -detailed-exitcode`: reports any difference between Azure and the code |
+| `compliance` | Mondays, or by hand | Azure Policy compliance report for the Nerdy Logistics assignments, with exemptions and their expiry |
 
 All workflows sign in to Azure with OIDC. There are no client secrets, registry passwords
 or storage keys. The `prod` environment needs an approval and accepts only the `main` branch.

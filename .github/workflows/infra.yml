@@ -36,8 +36,8 @@ jobs:
       run:
         working-directory: infra/envs/dev
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
@@ -66,8 +66,8 @@ jobs:
       run:
         working-directory: infra/envs/prod
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false

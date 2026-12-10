@@ -41,7 +41,7 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - id: tag
         name: Tag = git commit
         run: echo "tag=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
@@ -50,20 +50,20 @@ jobs:
           docker build --build-arg APP_VERSION=${{ steps.tag.outputs.tag }} \
             -t "$DEV_ACR.azurecr.io/$REPO_NAME:${{ steps.tag.outputs.tag }}" app
       - name: Scan image (stop on CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.DEV_ACR }}.azurecr.io/${{ env.REPO_NAME }}:${{ steps.tag.outputs.tag }}
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: "1"
       - name: Report HIGH findings (does not stop the build)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.DEV_ACR }}.azurecr.io/${{ env.REPO_NAME }}:${{ steps.tag.outputs.tag }}
           severity: HIGH
           ignore-unfixed: true
           exit-code: "0"
-      - uses: azure/login@v2
+      - uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -79,8 +79,8 @@ jobs:
     runs-on: ubuntu-latest
     environment: dev
     steps:
-      - uses: actions/checkout@v4
-      - uses: azure/login@v2
+      - uses: actions/checkout@v5
+      - uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -105,8 +105,8 @@ jobs:
     runs-on: ubuntu-latest
     environment: prod
     steps:
-      - uses: actions/checkout@v4
-      - uses: azure/login@v2
+      - uses: actions/checkout@v5
+      - uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}

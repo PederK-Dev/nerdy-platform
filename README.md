@@ -9,6 +9,7 @@ Infrastructure, pipeline and application for the Nerdy Logistics booking platfor
 | `app/` | booking-api and pricing-api (one Node.js image), Kubernetes manifests, release script |
 | `.github/workflows/` | `infra` (Terraform), `app` (build and release), `drift` (drift check), `compliance` (policy report) |
 | `ops/` | Operations: runbooks (DoS, compromised image), KQL queries (identity, SLO), access review and load scripts |
+| `docs/` | `governance-framework.md`: policy hierarchy, exception handling, links to cost and risk |
 
 ## Pipelines
 

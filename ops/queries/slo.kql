@@ -33,11 +33,15 @@ ContainerLogV2
 | order by TimeGenerated asc
 
 // 4. Who changed the workload in Kubernetes (AKS audit log): pipeline or a person?
+//    Kubernetes controllers ("system:..." users) also patch deployments; they are filtered
+//    out so only the pipeline identity and people remain. The subresource shows scale changes.
 AKSAuditAdmin
 | where TimeGenerated > ago(2h)
 | where ObjectRef.namespace == "booking" and ObjectRef.resource in ("deployments", "services")
 | where Verb in ("patch", "update", "create")
 | project TimeGenerated, User = tostring(User.username), Verb,
-          Resource = strcat(tostring(ObjectRef.resource), "/", tostring(ObjectRef.name)),
+          Resource = strcat(tostring(ObjectRef.resource), "/", tostring(ObjectRef.name),
+                            iff(isempty(tostring(ObjectRef.subresource)), "", strcat("/", tostring(ObjectRef.subresource)))),
           Code = toint(ResponseStatus.code)
+| where User !startswith "system:"
 | order by TimeGenerated asc

@@ -35,6 +35,8 @@ can never switch off the rules that govern it. The `infra` workflow ignores this
 - **Exceptions** are policy exemptions with a reason, an owner and an expiry date
   (`waiver-kv-purge-protection-lab`, expires 2027-01-10), never a disabled rule.
 - **Compliance report:** the `compliance` workflow runs every Monday and by hand.
+- **Framework:** how rules are layered, how exceptions are granted and how compliance feeds
+  cost and risk metrics is in `docs/governance-framework.md`.
 - **Audit log:** the subscription Activity Log goes to `log-nerdy-security` (Norway East,
   90 days), which outlives the dev and prod environments. A `CanNotDelete` lock keeps the
   pipeline (Contributor) from deleting it, and every role assignment or deleted policy

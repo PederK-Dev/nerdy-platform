@@ -26,6 +26,14 @@ resource "azurerm_kubernetes_cluster" "this" {
     max_count                   = var.node_max_count
     zones                       = var.zones
     temporary_name_for_rotation = "systemtmp"
+
+    # AKS sets these defaults itself. Declared here so Terraform does not try to
+    # remove them on every run (found in the first idempotency test).
+    upgrade_settings {
+      max_surge                     = "10%"
+      drain_timeout_in_minutes      = 0
+      node_soak_duration_in_minutes = 0
+    }
     # Tags on the node pool reach the VMs in the node resource group, so their
     # cost shows up under the workload tag (the Milestone 3 showback gap).
     tags = var.tags

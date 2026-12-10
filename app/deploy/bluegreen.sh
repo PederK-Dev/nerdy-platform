@@ -147,13 +147,21 @@ awk -v r="$G_RATE" -v m="$MAX_ERROR_RATE" 'BEGIN { exit !(r <= m) }' || PASS=fal
   echo "| --- | --- |"
   echo "| Previous live slot | ${ACTIVE:-none} (version $OLD_TAG) |"
   echo "| New slot | $IDLE (version $TAG) |"
+  if [ "$FAIL_RATE" != "0" ]; then
+    echo "| Fault injected (release test) | $IDLE fails $(awk -v r="$FAIL_RATE" 'BEGIN { printf "%g", r * 100 }') % of bookings |"
+  fi
   echo "| Smoke test on idle slot | $S_N requests, $S_F failed |"
   echo "| Traffic switched | $SWITCH_TIME UTC |"
   echo "| SLO gate (99.95 %, p95 < 200 ms) | $G_N requests, $G_F failed, availability $G_AVAIL %, p95 $G_P95 ms |"
 } >>"$SUMMARY"
 
 if [ "$PASS" = true ]; then
-  echo "| Decision | **Passed.** $IDLE stays live; $ACTIVE kept warm for instant rollback |" >>"$SUMMARY"
+  if [ -n "$ACTIVE" ]; then
+    KEPT="$ACTIVE kept warm for instant rollback"
+  else
+    KEPT="first release, so there is no older slot yet"
+  fi
+  echo "| Decision | **Passed.** $IDLE stays live; $KEPT |" >>"$SUMMARY"
   echo "$(now) SLO gate passed. $TAG is live in $ENVIRONMENT."
   exit 0
 fi

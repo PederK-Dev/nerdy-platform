@@ -1,0 +1,14 @@
+# Preview Service: points at the idle slot, so the new version can be smoke
+# tested inside the cluster before any user traffic reaches it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: booking-api-preview
+  namespace: booking
+spec:
+  selector:
+    app: booking-api
+    slot: ${SLOT}
+  ports:
+    - port: 80
+      targetPort: 8080

@@ -1,0 +1,86 @@
+# Infrastructure pipeline: Terraform plan and apply, dev first, then prod.
+# prod waits for approval (GitHub environment "prod": required reviewer, main branch only).
+# Azure login is OIDC: GitHub issues a short-lived token and Azure trusts it only for
+# this repo's dev and prod environments. No password or key is stored anywhere.
+name: infra
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "infra/**"
+      - ".github/workflows/infra.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write # needed to request the OIDC token
+  contents: read
+
+concurrency:
+  group: infra
+  cancel-in-progress: false
+
+env:
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  ARM_USE_OIDC: "true"
+  TF_IN_AUTOMATION: "true"
+
+jobs:
+  dev:
+    name: Terraform dev
+    runs-on: ubuntu-latest
+    environment: dev
+    defaults:
+      run:
+        working-directory: infra/envs/dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - name: Init
+        run: terraform init -input=false
+      - name: Format and validate
+        run: |
+          terraform fmt -check -recursive ../../
+          terraform validate
+      - name: Plan
+        run: terraform plan -input=false -no-color -out tfplan | tee plan.txt
+      - name: Apply
+        run: terraform apply -input=false -no-color tfplan
+      - name: Summary
+        if: always()
+        run: |
+          echo "### Terraform dev" >> "$GITHUB_STEP_SUMMARY"
+          grep -E "^(Plan:|No changes)" plan.txt >> "$GITHUB_STEP_SUMMARY" || true
+
+  prod:
+    name: Terraform prod
+    needs: dev
+    runs-on: ubuntu-latest
+    environment: prod
+    defaults:
+      run:
+        working-directory: infra/envs/prod
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - name: Init
+        run: terraform init -input=false
+      - name: Validate
+        run: terraform validate
+      - name: Plan
+        run: terraform plan -input=false -no-color -out tfplan | tee plan.txt
+      - name: Apply
+        run: terraform apply -input=false -no-color tfplan
+      - name: Summary
+        if: always()
+        run: |
+          echo "### Terraform prod" >> "$GITHUB_STEP_SUMMARY"
+          grep -E "^(Plan:|No changes)" plan.txt >> "$GITHUB_STEP_SUMMARY" || true

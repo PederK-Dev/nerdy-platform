@@ -1,0 +1,100 @@
+# One colour (slot) of booking-api: booking-api-blue or booking-api-green.
+# The booking-api Service points at one slot at a time; the release switches it.
+# Placeholders: ${SLOT}, ${IMAGE}, ${TAG}, ${ENVIRONMENT}, ${FAIL_RATE}.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: booking-api-${SLOT}
+  namespace: booking
+  labels:
+    app: booking-api
+    slot: ${SLOT}
+    version: "${TAG}"
+    owner: peder
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app: booking-api
+      slot: ${SLOT}
+  template:
+    metadata:
+      labels:
+        app: booking-api
+        slot: ${SLOT}
+        version: "${TAG}"
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: booking-api
+              slot: ${SLOT}
+      containers:
+        - name: booking-api
+          image: ${IMAGE}
+          ports:
+            - containerPort: 8080
+          env:
+            - name: APP_ROLE
+              value: booking
+            - name: OTEL_SERVICE_NAME
+              value: booking-api
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: deployment.environment=${ENVIRONMENT},service.namespace=booking,service.version=${TAG}
+            - name: PRICING_URL
+              value: http://pricing-api.booking.svc.cluster.local
+            - name: FAIL_RATE
+              value: "${FAIL_RATE}"
+            - name: APPLICATIONINSIGHTS_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: appinsights
+                  key: connectionString
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

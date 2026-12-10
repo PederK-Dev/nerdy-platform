@@ -1,0 +1,65 @@
+# Drift detection: compares what is running in Azure with the code, changes nothing.
+# terraform plan -detailed-exitcode returns 0 = no drift, 2 = drift, 1 = error.
+# In production this would run on a schedule (for example nightly); here it is run by
+# hand, because the environments are destroyed after each session.
+name: drift
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to check
+        type: choice
+        options: [dev, prod]
+        default: dev
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  ARM_USE_OIDC: "true"
+  TF_IN_AUTOMATION: "true"
+
+jobs:
+  detect:
+    name: Drift check ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    defaults:
+      run:
+        working-directory: infra/envs/${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - name: Init
+        run: terraform init -input=false
+      - name: Compare Azure with the code
+        run: |
+          set +e
+          terraform plan -input=false -no-color -detailed-exitcode > plan.txt
+          code=$?
+          set -e
+          {
+            echo "### Drift check: ${{ inputs.environment }}"
+            if [ "$code" -eq 0 ]; then
+              echo "No drift. Azure matches the code."
+            elif [ "$code" -eq 2 ]; then
+              echo "**Drift detected.** Resources that differ from the code:"
+              echo '```'
+              grep -E "^  # |^Plan:" plan.txt
+              echo '```'
+              echo "Fix: run the infra workflow (apply) to put Azure back to the code, or change the code if the change was intended."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat plan.txt
+          if [ "$code" -eq 2 ]; then
+            echo "::error::Drift detected in ${{ inputs.environment }}."
+          fi
+          exit "$code"

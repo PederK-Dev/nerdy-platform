@@ -5,7 +5,7 @@ const PORT = process.env.PORT || 8080;
 const VERSION = process.env.APP_VERSION || 'v1';
 const ROLE = process.env.APP_ROLE || 'booking';        // 'booking' or 'pricing': one image, two services
 const PRICING_URL = process.env.PRICING_URL || '';    // set on booking-api, so each booking calls pricing-api
-const FAIL_RATE = Number(process.env.FAIL_RATE || 0); // fault switch on pricing-api, e.g. 0.05 = 5% errors
+const FAIL_RATE = Number(process.env.FAIL_RATE || 0); // fault switch, e.g. 0.05 = 5% errors
 let ready = false;
 
 // Simulate startup work before accepting traffic
@@ -58,6 +58,11 @@ const server = http.createServer((req, res) => {
   }
 
   if (ROLE === 'booking' && path === '/book') {
+    // Same fault switch on booking-api: used by the pipeline to release a deliberately bad version
+    if (Math.random() < FAIL_RATE) {
+      log('error', 'booking_failed', { reason: 'injected fault' });
+      return send(res, 500, { booked: false, error: 'booking failed' });
+    }
     if (!PRICING_URL) {            // no pricing service set: work as in Milestone 2
       calculatePrice();
       return send(res, 201, { booked: true, version: VERSION });

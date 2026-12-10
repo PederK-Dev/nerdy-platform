@@ -1,0 +1,132 @@
+# Application pipeline: build once, scan, deploy to dev, then (after approval)
+# promote the same image to prod. Both environments release booking-api blue-green
+# with an SLO gate and automatic rollback (app/deploy/bluegreen.sh).
+name: app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - ".github/workflows/app.yml"
+  workflow_dispatch:
+    inputs:
+      fault_env:
+        description: Environment that gets a deliberately faulty booking-api (release test)
+        type: choice
+        options: [none, dev, prod]
+        default: none
+      fail_rate:
+        description: Share of bookings the faulty version fails (0.02 = 2 %)
+        default: "0.02"
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: app-release
+  cancel-in-progress: false
+
+env:
+  DEV_ACR: acrnerdypederdev01
+  PROD_ACR: acrnerdypederprod01
+  REPO_NAME: booking-api
+
+jobs:
+  build:
+    name: Build, scan and push
+    runs-on: ubuntu-latest
+    environment: dev
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tag
+        name: Tag = git commit
+        run: echo "tag=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Build image
+        run: |
+          docker build --build-arg APP_VERSION=${{ steps.tag.outputs.tag }} \
+            -t "$DEV_ACR.azurecr.io/$REPO_NAME:${{ steps.tag.outputs.tag }}" app
+      - name: Scan image (stop on CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.DEV_ACR }}.azurecr.io/${{ env.REPO_NAME }}:${{ steps.tag.outputs.tag }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Report HIGH findings (does not stop the build)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.DEV_ACR }}.azurecr.io/${{ env.REPO_NAME }}:${{ steps.tag.outputs.tag }}
+          severity: HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Push to dev registry
+        run: |
+          az acr login -n "$DEV_ACR"
+          docker push "$DEV_ACR.azurecr.io/$REPO_NAME:${{ steps.tag.outputs.tag }}"
+
+  deploy-dev:
+    name: Release to dev (blue-green)
+    needs: build
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Connect to AKS
+        run: |
+          sudo az aks install-cli >/dev/null
+          az aks get-credentials -g rg-nerdy-dev -n aks-nerdy-dev --overwrite-existing
+          kubelogin convert-kubeconfig -l azurecli
+      - name: Blue-green release with SLO gate
+        run: app/deploy/bluegreen.sh
+        env:
+          ENVIRONMENT: dev
+          IMAGE: ${{ env.DEV_ACR }}.azurecr.io/${{ env.REPO_NAME }}:${{ needs.build.outputs.tag }}
+          TAG: ${{ needs.build.outputs.tag }}
+          KEY_VAULT: kv-nerdy-peder-dev
+          FAIL_RATE: ${{ github.event.inputs.fault_env == 'dev' && github.event.inputs.fail_rate || '0' }}
+
+  deploy-prod:
+    name: Release to prod (blue-green)
+    needs: [build, deploy-dev]
+    runs-on: ubuntu-latest
+    environment: prod
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Promote the tested image from dev to prod
+        run: |
+          az acr import -n "$PROD_ACR" --force \
+            --registry "$(az acr show -n "$DEV_ACR" --query id -o tsv)" \
+            --source "$REPO_NAME:${{ needs.build.outputs.tag }}" \
+            --image "$REPO_NAME:${{ needs.build.outputs.tag }}"
+      - name: Connect to AKS
+        run: |
+          sudo az aks install-cli >/dev/null
+          az aks get-credentials -g rg-nerdy-prod -n aks-nerdy-prod --overwrite-existing
+          kubelogin convert-kubeconfig -l azurecli
+      - name: Blue-green release with SLO gate
+        run: app/deploy/bluegreen.sh
+        env:
+          ENVIRONMENT: prod
+          IMAGE: ${{ env.PROD_ACR }}.azurecr.io/${{ env.REPO_NAME }}:${{ needs.build.outputs.tag }}
+          TAG: ${{ needs.build.outputs.tag }}
+          KEY_VAULT: kv-nerdy-peder-prod
+          FAIL_RATE: ${{ github.event.inputs.fault_env == 'prod' && github.event.inputs.fail_rate || '0' }}

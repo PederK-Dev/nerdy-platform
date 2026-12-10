@@ -1,0 +1,14 @@
+# The live Service. Its selector names the active slot; the ingress sends all
+# user traffic here. Created once; later releases only patch the selector.
+apiVersion: v1
+kind: Service
+metadata:
+  name: booking-api
+  namespace: booking
+spec:
+  selector:
+    app: booking-api
+    slot: ${SLOT}
+  ports:
+    - port: 80
+      targetPort: 8080

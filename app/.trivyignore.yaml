@@ -1,0 +1,10 @@
+# Accepted vulnerability exceptions for the booking-api image.
+# Every entry needs a reason, an owner and an expiry date. When the date passes,
+# Trivy reports the finding again and the build stops until it is reviewed.
+vulnerabilities:
+  - id: CVE-2026-31789
+    statement: >-
+      OpenSSL heap overflow that only affects 32-bit systems. The image and the AKS
+      nodes are 64-bit (amd64), and no fixed distroless base image exists yet.
+      Owner: peder. Remove when the base image ships libssl3 3.0.19.
+    expired_at: 2027-01-10
